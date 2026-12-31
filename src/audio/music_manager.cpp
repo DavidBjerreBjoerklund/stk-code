@@ -76,6 +76,11 @@ MusicManager::MusicManager()
                 else
                 {
                     alcMakeContextCurrent(context);
+#ifdef TVOS_STK
+                    // SDL sets its own category when opening the audio device.
+                    extern void configureTVAudio();
+                    configureTVAudio();
+#endif
                     m_initialized = true;
                 }
             }

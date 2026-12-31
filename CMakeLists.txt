@@ -80,7 +80,13 @@ endif()
 if (IOS)
     ADD_DEFINITIONS(-DMOBILE_STK)
     ADD_DEFINITIONS(-DIOS_STK)
-    set(CMAKE_XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+    if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
+        set(CMAKE_XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "3")
+        add_definitions(-DTVOS_STK)
+        set(BUILD_SQUISH_WITH_SSE2 OFF CACHE BOOL "No SSE on Apple TV" FORCE)
+    else()
+        set(CMAKE_XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+    endif()
     option(USE_GLES2 "Use OpenGL ES2 renderer" ON)
 endif()
 
@@ -612,6 +618,28 @@ else()
             XCODE_ATTRIBUTE_INSTALL_PATH /Applications
             XCODE_ATTRIBUTE_SKIP_INSTALL No
             XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon")
+        if(CMAKE_SYSTEM_NAME STREQUAL "tvOS")
+            set(STK_TVOS_ASSETS "" CACHE PATH "Directory containing karts, tracks and textures")
+            set_target_properties(supertuxkart PROPERTIES
+                MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/data/SuperTuxKart-Info-tvOS.plist"
+                XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "dk.davidbjerrebjoerklund.stk.tv"
+                XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic)
+            add_custom_command(TARGET supertuxkart POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}/data" -P
+                        "${PROJECT_SOURCE_DIR}/cmake/CopyTVData.cmake" VERBATIM)
+            if(STK_TVOS_ASSETS)
+                foreach(folder karts tracks textures models music sfx)
+                    if(NOT IS_DIRECTORY "${STK_TVOS_ASSETS}/${folder}")
+                        message(FATAL_ERROR "Missing tvOS resource directory: ${folder}")
+                    endif()
+                endforeach()
+                add_custom_command(TARGET supertuxkart POST_BUILD
+                    COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${STK_TVOS_ASSETS}" -P
+                            "${PROJECT_SOURCE_DIR}/cmake/CopyTVData.cmake" VERBATIM)
+            else()
+                message(WARNING "Engine build only. Supply STK_TVOS_ASSETS before installation.")
+            endif()
+        endif()
         if(CMAKE_GENERATOR MATCHES "Xcode")
             get_all_targets(supertuxkart_targets ${CMAKE_CURRENT_LIST_DIR})
             foreach(target IN LISTS supertuxkart_targets)

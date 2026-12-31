@@ -13,6 +13,63 @@
 #import <Foundation/NSURL.h>
 #import <UIKit/UIKit.h>
 
+#if TARGET_OS_TV
+#import <AVFoundation/AVFoundation.h>
+
+static void logTVAudioRoute()
+{
+    AVAudioSession *session = AVAudioSession.sharedInstance;
+    for (AVAudioSessionPortDescription *out in session.currentRoute.outputs)
+        fprintf(stderr, "STK audio: %s (%s), policy %ld, %.0f Hz\n",
+                out.portType.UTF8String, out.portName.UTF8String,
+                (long)session.routeSharingPolicy, session.sampleRate);
+}
+
+void configureTVAudio()
+{
+    AVAudioSession *session = AVAudioSession.sharedInstance;
+    NSError *error = nil;
+    if (![session setCategory:AVAudioSessionCategoryPlayback
+                         mode:AVAudioSessionModeDefault
+           routeSharingPolicy:AVAudioSessionRouteSharingPolicyLongFormAudio
+                      options:0 error:&error] || ![session setActive:YES error:&error])
+        fprintf(stderr, "STK audio: %s\n", error.localizedDescription.UTF8String);
+    logTVAudioRoute();
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        [NSNotificationCenter.defaultCenter addObserverForName:AVAudioSessionRouteChangeNotification
+            object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                logTVAudioRoute();
+            }];
+    });
+}
+
+@interface STKTVSceneDelegate : UIResponder <UIWindowSceneDelegate>
+@property(nonatomic,strong) UIWindow *window;
+@end
+static UIWindowScene *gameScene;
+static UIWindow *gameWindow;
+static void attachGameWindow()
+{
+    if (!gameWindow || !gameScene) return;
+    gameWindow.windowScene = gameScene;
+    ((STKTVSceneDelegate *)gameScene.delegate).window = gameWindow;
+    [gameWindow makeKeyAndVisible];
+}
+@implementation STKTVSceneDelegate
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session
+      options:(UISceneConnectionOptions *)options
+{
+    gameScene = (UIWindowScene *)scene;
+    attachGameWindow();
+}
+- (void)sceneDidDisconnect:(UIScene *)scene
+{
+    if (gameScene == scene) gameScene = nil;
+}
+@end
+#endif
+
 extern void getConfigForDevice(const char* dev);
 extern void override_default_params_for_mobile();
 extern int ios_main(int argc, char *argv[]);
@@ -37,6 +94,10 @@ void irr::CIrrDeviceiOS::debugPrint(const char* line)
 
 extern "C" void init_objc(SDL_SysWMinfo* info, float* top, float* bottom, float* left, float* right)
 {
+#if TARGET_OS_TV
+    gameWindow = info->info.uikit.window;
+    attachGameWindow();
+#endif
     if (@available(iOS 11.0, *))
     {
         *top = info->info.uikit.window.safeAreaInsets.top,
@@ -51,6 +112,12 @@ extern "C" void init_objc(SDL_SysWMinfo* info, float* top, float* bottom, float*
 #endif
 int main(int argc, char *argv[])
 {
+#if TARGET_OS_TV
+    // Route gamepad events through SDL only, keeping the remote separate.
+    SDL_SetHint(SDL_HINT_AUDIO_CATEGORY, "playback");
+    SDL_SetHint(SDL_HINT_APPLE_TV_CONTROLLER_UI_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_TV_REMOTE_AS_JOYSTICK, "0");
+#endif
     override_default_params_for_mobile();
     struct utsname system_info;
     uname(&system_info);

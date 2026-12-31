@@ -119,8 +119,12 @@ void override_default_params_for_mobile()
     // Disable light scattering for better performance
     UserConfigParams::m_light_scatter = false;
 
-    // Enable multitouch race GUI
+#ifdef TVOS_STK
+    UserConfigParams::m_multitouch_active = 0;
+    UserConfigParams::m_multitouch_draw_gui = false;
+#else
     UserConfigParams::m_multitouch_draw_gui = true;
+#endif
 
 #ifdef ANDROID
     // For usage in StringUtils::getUserAgentString
